@@ -360,6 +360,33 @@ final class ProcessMonitoringCoordinator {
             }
         }
 
+        // Hermes sessions: on_session_end fires at the end of every conversation
+        // turn, not when the CLI actually exits. Match each active Hermes process
+        // to tracked sessions by working directory so completed turns stay visible
+        // as long as the Hermes process is still running.
+        let hermesProcesses = activeProcesses.filter { $0.tool == .hermes }
+        let trackedHermesSessions = sessions.filter { $0.tool == .hermes && !$0.isDemoSession }
+        var claimedHermesSessionIDs: Set<String> = []
+        for process in hermesProcesses {
+            if let processCWD = process.workingDirectory {
+                let cwdMatches = trackedHermesSessions.filter {
+                    !claimedHermesSessionIDs.contains($0.id)
+                        && $0.jumpTarget?.workingDirectory == processCWD
+                }
+                if let matched = cwdMatches.max(by: { $0.updatedAt < $1.updatedAt }) {
+                    aliveIDs.insert(matched.id)
+                    claimedHermesSessionIDs.insert(matched.id)
+                    continue
+                }
+            }
+            // Fallback: if no cwd match, keep the most recently updated unclaimed session alive.
+            let unclaimed = trackedHermesSessions.filter { !claimedHermesSessionIDs.contains($0.id) }
+            if let matched = unclaimed.max(by: { $0.updatedAt < $1.updatedAt }) {
+                aliveIDs.insert(matched.id)
+                claimedHermesSessionIDs.insert(matched.id)
+            }
+        }
+
         // Synthetic sessions: always alive if the process exists.
         let syntheticSessions = sessions.filter { isSyntheticClaudeSession($0) }
         for session in syntheticSessions {

@@ -496,7 +496,16 @@ public extension AgentSession {
         // Checked before isHookManaged because a Codex.app session may also
         // be hook-managed (when both hook and rediscovery converge on it).
         if isCodexAppSession { return isProcessAlive }
-        if isHookManaged { return !isSessionEnded }
+        if isHookManaged {
+            // Hermes calls on_session_end at the end of every conversation turn,
+            // not when the CLI actually exits. Keep the session visible as long
+            // as the Hermes process is still alive so idle/completed turns don't
+            // immediately vanish from the island.
+            if tool == .hermes {
+                return !isSessionEnded || isProcessAlive
+            }
+            return !isSessionEnded
+        }
         if isProcessAlive { return true }
         return false
     }

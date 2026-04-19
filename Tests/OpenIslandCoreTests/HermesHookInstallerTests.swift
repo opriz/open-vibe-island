@@ -21,6 +21,9 @@ struct HermesHookInstallerTests {
         #expect(python.contains("pre_tool_call"))
         #expect(python.contains("post_tool_call"))
         #expect(python.contains("on_session_end"))
+        #expect(python.contains("session_id: Any = None"))
+        #expect(python.contains("args: Any = None"))
+        #expect(!python.contains("tool_args: Any = None"))
     }
 
     @Test

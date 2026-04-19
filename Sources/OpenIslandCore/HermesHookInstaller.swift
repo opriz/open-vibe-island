@@ -98,18 +98,9 @@ public enum HermesHookInstaller {
                     stderr=subprocess.DEVNULL,
                     close_fds=True,
                 )
-            except Exception:
-                return
-
-            try:
-                process.stdin.write(data)
+                process.communicate(input=data, timeout=5)
             except Exception:
                 pass
-            finally:
-                try:
-                    process.stdin.close()
-                except Exception:
-                    pass
 
 
         def _coerce(value: Any) -> Any:
@@ -122,42 +113,64 @@ public enum HermesHookInstaller {
             return str(value)
 
 
-        def _base_payload(event_name: str, ctx: Any) -> dict[str, Any]:
-            session_id = getattr(ctx, \"session_id\", None) or getattr(ctx, \"sessionID\", None)
+        def _base_payload(
+            event_name: str,
+            session_id: Any = None,
+            model: Any = None,
+            platform: Any = None,
+        ) -> dict[str, Any]:
             payload: dict[str, Any] = {
                 \"hook_event_name\": event_name,
                 \"session_id\": str(session_id) if session_id is not None else \"\",
                 \"cwd\": os.getcwd(),
                 \"pid\": os.getpid(),
-                \"platform\": \"cli\",
+                \"platform\": str(platform) if platform is not None else \"cli\",
             }
 
-            model = getattr(ctx, \"model\", None)
-            if model:
+            if model is not None:
                 payload[\"model\"] = str(model)
 
             return payload
 
 
-        def _on_session_start(ctx: Any = None, **kwargs: Any) -> None:
-            payload = _base_payload(\"session_start\", ctx)
+        def _on_session_start(
+            session_id: Any = None, model: Any = None, platform: Any = None, **kwargs: Any
+        ) -> None:
+            payload = _base_payload(
+                \"session_start\", session_id=session_id, model=model, platform=platform
+            )
             _send(payload)
 
 
-        def _pre_tool_call(ctx: Any = None, tool_name: Any = None, tool_args: Any = None, tool_call_id: Any = None, **kwargs: Any) -> None:
-            payload = _base_payload(\"pre_tool_call\", ctx)
+        def _pre_tool_call(
+            tool_name: Any = None,
+            args: Any = None,
+            task_id: Any = None,
+            session_id: Any = None,
+            tool_call_id: Any = None,
+            **kwargs: Any,
+        ) -> None:
+            payload = _base_payload(\"pre_tool_call\", session_id=session_id)
             if tool_name is not None:
                 payload[\"tool_name\"] = str(tool_name)
-            if tool_args is not None:
-                payload[\"tool_args\"] = _coerce(tool_args)
+            if args is not None:
+                payload[\"tool_args\"] = _coerce(args)
             if tool_call_id is not None:
                 payload[\"tool_call_id\"] = str(tool_call_id)
             _send(payload)
             return None
 
 
-        def _post_tool_call(ctx: Any = None, tool_name: Any = None, tool_args: Any = None, tool_call_id: Any = None, result: Any = None, **kwargs: Any) -> None:
-            payload = _base_payload(\"post_tool_call\", ctx)
+        def _post_tool_call(
+            tool_name: Any = None,
+            args: Any = None,
+            result: Any = None,
+            task_id: Any = None,
+            session_id: Any = None,
+            tool_call_id: Any = None,
+            **kwargs: Any,
+        ) -> None:
+            payload = _base_payload(\"post_tool_call\", session_id=session_id)
             if tool_name is not None:
                 payload[\"tool_name\"] = str(tool_name)
             if tool_call_id is not None:
@@ -165,8 +178,17 @@ public enum HermesHookInstaller {
             _send(payload)
 
 
-        def _on_session_end(ctx: Any = None, completed: Any = None, interrupted: Any = None, **kwargs: Any) -> None:
-            payload = _base_payload(\"session_end\", ctx)
+        def _on_session_end(
+            session_id: Any = None,
+            completed: Any = None,
+            interrupted: Any = None,
+            model: Any = None,
+            platform: Any = None,
+            **kwargs: Any,
+        ) -> None:
+            payload = _base_payload(
+                \"session_end\", session_id=session_id, model=model, platform=platform
+            )
             if completed is not None:
                 payload[\"completed\"] = bool(completed)
             if interrupted is not None:
